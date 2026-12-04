@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/api/">
+    <Project Path="api/FlakeLedger.Api/FlakeLedger.Api.csproj" />
+    <Project Path="api/FlakeLedger.Tests/FlakeLedger.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,104 @@
+<section class="detail" aria-labelledby="detail-title">
+  <header>
+    <button type="button" class="link back" (click)="close.emit()">← All tests</button>
+    <p class="suite mono">{{ s().suite }}</p>
+    <h2 id="detail-title">{{ s().name }}</h2>
+    <p class="verdict-line">
+      <span class="pill" [attr.data-verdict]="s().verdict">{{ label[s().verdict] }}</span>
+      @if (s().quarantined) {
+        <span class="pill" data-verdict="quarantined">Quarantined</span>
+      }
+      <span class="reason">{{ s().reason }}</span>
+    </p>
+  </header>
+
+  <dl class="stats">
+    <div><dt>Runs</dt><dd>{{ s().runs }}</dd></div>
+    <div><dt>Failures</dt><dd>{{ s().failures }}</dd></div>
+    <div><dt>Flip rate</dt><dd>{{ percent(s().flipRate) }}</dd></div>
+    <div><dt>Same-commit flips</dt><dd>{{ s().sameCommitFlips }}</dd></div>
+  </dl>
+
+  <h3>History by commit <span class="hint">oldest → newest</span></h3>
+  <ol class="strip" aria-label="Results grouped by commit">
+    @for (g of groups(); track g.commit) {
+      <li class="commit" [class.mixed]="g.mixed">
+        <span class="cells">
+          @for (h of g.entries; track h.runSeq) {
+            <span
+              class="cell"
+              [attr.data-outcome]="h.flakyInRun ? 'retried' : h.outcome"
+              [attr.title]="outcomeLabel(h)"
+              role="img"
+              [attr.aria-label]="outcomeLabel(h)"
+            ></span>
+          }
+        </span>
+        <span class="sha mono">{{ shortSha(g.commit) }}</span>
+      </li>
+    }
+  </ol>
+  <p class="legend">
+    <span><span class="cell" data-outcome="passed"></span> pass</span>
+    <span><span class="cell" data-outcome="failed"></span> fail</span>
+    <span><span class="cell" data-outcome="retried"></span> passed after retry</span>
+    <span><span class="cell" data-outcome="skipped"></span> skipped</span>
+    <span><span class="outline"></span> same commit, different result</span>
+  </p>
+
+  @if (detail().fingerprints.length > 0) {
+    <h3>Failure signatures</h3>
+    <ul class="fingerprints">
+      @for (f of detail().fingerprints; track f.fingerprint) {
+        <li><span class="count">{{ f.count }}×</span> <code>{{ f.fingerprint }}</code></li>
+      }
+    </ul>
+  }
+
+  @if (detail().quarantine; as q) {
+    <h3>Quarantine</h3>
+    <p>
+      {{ q.reason }} — <strong>{{ q.owner }}</strong>
+    </p>
+    <p class="progress">
+      <span>{{ q.consecutivePasses }} / {{ q.releaseAfter }} clean passes since quarantine</span>
+      <progress [value]="q.consecutivePasses" [max]="q.releaseAfter"></progress>
+    </p>
+    <button type="button" class="secondary" [disabled]="busy()" (click)="release.emit(q.testId)">
+      {{ q.readyToRelease ? 'Release from quarantine' : 'Release early' }}
+    </button>
+  } @else if (canQuarantine()) {
+    <h3>Quarantine this test</h3>
+    <form (submit)="submit($event)" novalidate>
+      <label for="q-reason">Reason</label>
+      <input
+        id="q-reason"
+        [value]="reason()"
+        (input)="reason.set(value($event))"
+        [attr.aria-invalid]="submitted() && !!errors().reason"
+        aria-describedby="q-reason-err"
+        placeholder="Times out on slow runners"
+      />
+      @if (submitted() && errors().reason) {
+        <p id="q-reason-err" class="field-error">{{ errors().reason }}</p>
+      }
+      <label for="q-owner">Owner</label>
+      <input
+        id="q-owner"
+        [value]="owner()"
+        (input)="owner.set(value($event))"
+        [attr.aria-invalid]="submitted() && !!errors().owner"
+        aria-describedby="q-owner-err"
+        placeholder="team or person"
+      />
+      @if (submitted() && errors().owner) {
+        <p id="q-owner-err" class="field-error">{{ errors().owner }}</p>
+      }
+      <button type="submit" [disabled]="busy()">Quarantine</button>
+    </form>
+  }
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</section>

@@ -1,0 +1,149 @@
+<header class="top">
+  <div class="brand">
+    <h1>Flake Ledger</h1>
+    <p>Which CI tests fail for reasons that are not the code.</p>
+  </div>
+  <label class="branch">
+    <span>Branch</span>
+    <select (change)="setBranch($event)">
+      @for (b of branches(); track b) {
+        <option [value]="b" [selected]="b === branch()">{{ b }}</option>
+      }
+    </select>
+  </label>
+</header>
+
+<nav class="tabs" aria-label="Views">
+  <button type="button" [attr.aria-current]="tab() === 'tests' ? 'page' : null" (click)="tab.set('tests')">Tests</button>
+  <button type="button" [attr.aria-current]="tab() === 'quarantine' ? 'page' : null" (click)="tab.set('quarantine')">
+    Quarantine <span class="badge">{{ quarantines().length }}</span>
+  </button>
+</nav>
+
+<main>
+  @if (tab() === 'tests') {
+    <div class="layout" [class.has-detail]="!!selectedId()">
+      <section class="list" aria-label="Tests" [class.hide-on-phone]="!!selectedId()">
+        <div class="filters" role="group" aria-label="Filter by verdict">
+          @for (v of verdicts; track v) {
+            <button
+              type="button"
+              class="chip"
+              [attr.data-verdict]="v"
+              [attr.aria-pressed]="verdict() === v"
+              (click)="setVerdict(v)"
+            >
+              {{ label[v] }} <span class="n">{{ counts()[v] }}</span>
+            </button>
+          }
+        </div>
+        <label class="search">
+          <span class="sr-only">Search tests</span>
+          <input type="search" placeholder="Search by suite or name" [value]="query()" (input)="setQuery($event)" />
+        </label>
+
+        @if (loading()) {
+          <p class="muted" role="status">Loading…</p>
+        } @else if (loadError()) {
+          <p class="error" role="alert">{{ loadError() }} <button type="button" class="link" (click)="loadTests()">Retry</button></p>
+        } @else if (tests().length === 0) {
+          <div class="empty">
+            <p><strong>No results on {{ branch() }} yet.</strong></p>
+            <p>Upload a JUnit report from CI:</p>
+            <pre><code>curl -X POST "$URL/api/runs?runId=$RUN_ID&amp;attempt=1&amp;commit=$SHA&amp;branch=main" \
+  -H 'Content-Type: application/xml' --data-binary &#64;junit.xml</code></pre>
+          </div>
+        } @else if (visible().length === 0) {
+          <p class="muted">No tests match.</p>
+        } @else {
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Test</th>
+                <th scope="col">Verdict</th>
+                <th scope="col" class="num">Runs</th>
+                <th scope="col" class="num">Fails</th>
+                <th scope="col" class="num">Flip rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of visible(); track t.testId) {
+                <tr [class.selected]="t.testId === selectedId()">
+                  <td class="test">
+                    <button type="button" class="row-link" (click)="select(t.testId)">
+                      <span class="suite mono">{{ t.suite }}</span>
+                      <span class="name">{{ t.name }}</span>
+                    </button>
+                    @if (t.topFingerprint) {
+                      <code class="fp">{{ t.topFingerprint }}</code>
+                    }
+                  </td>
+                  <td>
+                    <span class="pill" [attr.data-verdict]="t.verdict">{{ label[t.verdict] }}</span>
+                    @if (t.quarantined) {
+                      <span class="pill" data-verdict="quarantined">Quarantined</span>
+                    }
+                  </td>
+                  <td class="num" data-label="Runs">{{ t.runs }}</td>
+                  <td class="num" data-label="Fails">{{ t.failures }}</td>
+                  <td class="num" data-label="Flip rate">{{ percent(t.flipRate) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+
+      @if (selectedId()) {
+        <aside class="side">
+          @if (detail(); as d) {
+            <app-test-detail
+              [detail]="d"
+              [busy]="busy()"
+              [error]="actionError()"
+              (quarantine)="onQuarantine(d.summary.testId, $event)"
+              (release)="onRelease($event)"
+              (close)="closeDetail()"
+            />
+          } @else if (actionError()) {
+            <p class="error" role="alert">{{ actionError() }}</p>
+          } @else {
+            <p class="muted" role="status">Loading test…</p>
+          }
+        </aside>
+      }
+    </div>
+  } @else {
+    <section class="quarantine" aria-labelledby="q-title">
+      <h2 id="q-title">Quarantined tests</h2>
+      <p class="muted">
+        CI can skip these by reading <code>GET /api/quarantine/skiplist</code> (one id per line). A test is ready to release
+        after enough clean passes in a row.
+      </p>
+      @if (quarantines().length === 0) {
+        <p class="muted">Nothing is quarantined.</p>
+      } @else {
+        <ul class="q-list">
+          @for (q of quarantines(); track q.testId) {
+            <li>
+              <button type="button" class="row-link" (click)="openFromQuarantine(q.testId)">
+                <span class="mono">{{ q.testId }}</span>
+              </button>
+              <p>{{ q.reason }} — <strong>{{ q.owner }}</strong></p>
+              <p class="progress">
+                <span>{{ q.consecutivePasses }} / {{ q.releaseAfter }} clean passes</span>
+                <progress [value]="q.consecutivePasses" [max]="q.releaseAfter"></progress>
+                @if (q.readyToRelease) {
+                  <span class="pill" data-verdict="stable">Ready to release</span>
+                }
+              </p>
+              <button type="button" class="secondary" [disabled]="busy()" (click)="onRelease(q.testId)">Release</button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</main>
+
+<footer class="foot">Local dev uses a <strong>synthetic</strong> demo dataset (fixed random seed), not real CI history.</footer>
